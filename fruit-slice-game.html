@@ -721,21 +721,27 @@
             mouse.y = e.clientY - rect.top;
         });
 
-        canvas.addEventListener('mousedown', () => {
-            mouse.isDown = true;
-            lastMouse.x = mouse.x;
-            lastMouse.y = mouse.y;
+        canvas.addEventListener('mousedown', (e) => {
+            if (e.button === 0) {
+                mouse.isDown = true;
+                lastMouse.x = mouse.x;
+                lastMouse.y = mouse.y;
+            }
         });
 
-        canvas.addEventListener('mouseup', () => {
-            mouse.isDown = false;
+        canvas.addEventListener('mouseup', (e) => {
+            if (e.button === 0) {
+                mouse.isDown = false;
+            }
+        });
+
+        canvas.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            return false;
         });
 
         canvas.addEventListener('mouseleave', () => {
             mouse.isDown = false;
-            if (gameState === 'playing') {
-                pauseGame();
-            }
         });
 
         canvas.addEventListener('touchmove', (e) => {
