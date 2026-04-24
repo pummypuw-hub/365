@@ -38,8 +38,25 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
-            pointer-events: none;
             z-index: 10;
+        }
+        
+        #pauseBtn {
+            pointer-events: auto;
+            padding: 8px 20px;
+            font-size: 16px;
+            font-weight: bold;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            background: linear-gradient(45deg, #4ECDC4, #44A08D);
+            color: white;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        
+        #pauseBtn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.4);
         }
         
         .stat-box {
@@ -157,6 +174,7 @@
             <div class="stat-box">分数: <span id="score">0</span></div>
             <div class="stat-box">时间: <span id="timer">60</span>s</div>
             <div class="stat-box">生命: <span id="lives">❤️❤️❤️</span></div>
+            <button id="pauseBtn">⏸️ 暂停</button>
         </div>
         
         <div id="combo">连击!</div>
@@ -173,6 +191,7 @@
         const ctx = canvas.getContext('2d');
         const overlay = document.getElementById('overlay');
         const startBtn = document.getElementById('startBtn');
+        const pauseBtn = document.getElementById('pauseBtn');
         const scoreDisplay = document.getElementById('score');
         const timerDisplay = document.getElementById('timer');
         const livesDisplay = document.getElementById('lives');
@@ -226,15 +245,20 @@
                 this.isBomb = isBomb;
                 this.alive = true;
                 this.sliced = false;
+                this.missed = false;
             }
 
             update() {
+                if (!this.alive) return;
+                
                 this.vy += this.gravity;
                 this.x += this.vx;
                 this.y += this.vy;
                 this.rotation += this.rotationSpeed;
 
-                if (this.y > canvas.height + 100 && !this.isBomb && !this.sliced) {
+                if (this.y > canvas.height + 100 && !this.isBomb && !this.sliced && !this.missed) {
+                    this.missed = true;
+                    this.alive = false;
                     loseLife();
                 }
             }
@@ -512,6 +536,7 @@
             updateLives();
             updateTimer();
             overlay.classList.add('hidden');
+            pauseBtn.style.display = 'block';
             
             gameTimer = setInterval(() => {
                 if (gameState === 'playing') {
@@ -537,6 +562,7 @@
             if (gameState === 'playing') {
                 gameState = 'paused';
                 overlay.classList.remove('hidden');
+                pauseBtn.style.display = 'none';
                 overlay.innerHTML = `
                     <div id="pauseText">⏸️ 游戏暂停</div>
                     <button id="resumeBtn" class="btn">继续游戏</button>
@@ -553,12 +579,14 @@
         function resumeGame() {
             gameState = 'playing';
             overlay.classList.add('hidden');
+            pauseBtn.style.display = 'block';
         }
 
         function endGame() {
             gameState = 'ended';
             clearIntervals();
             overlay.classList.remove('hidden');
+            pauseBtn.style.display = 'none';
             overlay.innerHTML = `
                 <h1>🎮 游戏结束!</h1>
                 <div id="finalScore">最终得分: <span style="color: #4ECDC4; font-size: 48px;">${score}</span></div>
@@ -749,6 +777,8 @@
         });
 
         startBtn.addEventListener('click', startGame);
+        pauseBtn.addEventListener('click', pauseGame);
+        pauseBtn.style.display = 'none';
 
         gameLoop();
     </script>
