@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>切水果游戏</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            overflow: hidden;
+            user-select: none;
+        }
+        
+        #gameContainer {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        #gameCanvas {
+            display: block;
+            cursor: none;
+        }
+        
+        #ui {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            pointer-events: none;
+            z-index: 10;
+        }
+        
+        .stat-box {
+            background: rgba(0, 0, 0, 0.6);
+            padding: 10px 20px;
+            border-radius: 10px;
+            color: white;
+            font-size: 18px;
+            font-weight: bold;
+        }
+        
+        #combo {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 48px;
+            font-weight: bold;
+            color: #FFD700;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+            opacity: 0;
+            pointer-events: none;
+            z-index: 20;
+            transition: opacity 0.3s;
+        }
+        
+        #overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 30;
+        }
+        
+        #overlay.hidden {
+            display: none;
+        }
+        
+        #overlay h1 {
+            font-size: 64px;
+            color: #FFD700;
+            margin-bottom: 20px;
+            text-shadow: 3px 3px 6px rgba(0, 0, 0, 0.8);
+        }
+        
+        #overlay h2 {
+            font-size: 36px;
+            color: #FF6B6B;
+            margin-bottom: 30px;
+        }
+        
+        .btn {
+            padding: 15px 40px;
+            font-size: 24px;
+            font-weight: bold;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            margin: 10px;
+            transition: transform 0.2s, box-shadow 0.2s;
+            pointer-events: auto;
+        }
+        
+        .btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 5px 20px rgba(0, 0, 0, 0.5);
+        }
+        
+        #startBtn {
+            background: linear-gradient(45deg, #FF6B6B, #FF8E53);
+            color: white;
+        }
+        
+        #pauseBtn, #restartBtn {
+            background: linear-gradient(45deg, #4ECDC4, #44A08D);
+            color: white;
+        }
+        
+        #finalScore {
+            font-size: 32px;
+            color: white;
+            margin: 20px 0;
+        }
+        
+        #pauseText {
+            font-size: 48px;
+            color: #FFD700;
+            margin-bottom: 30px;
+        }
+        
+        #lives {
+            color: #FF6B6B;
+        }
+        
+        #score {
+            color: #4ECDC4;
+        }
+        
+        #timer {
+            color: #FFD700;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas"></canvas>
+        
+        <div id="ui">
+            <div class="stat-box">分数: <span id="score">0</span></div>
+            <div class="stat-box">时间: <span id="timer">60</span>s</div>
+            <div class="stat-box">生命: <span id="lives">❤️❤️❤️</span></div>
+        </div>
+        
+        <div id="combo">连击!</div>
+        
+        <div id="overlay">
+            <h1>🍉 切水果游戏 🍉</h1>
+            <div id="finalScore"></div>
+            <button id="startBtn" class="btn">开始游戏</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const overlay = document.getElementById('overlay');
+        const startBtn = document.getElementById('startBtn');
+        const scoreDisplay = document.getElementById('score');
+        const timerDisplay = document.getElementById('timer');
+        const livesDisplay = document.getElementById('lives');
+        const comboDisplay = document.getElementById('combo');
+        const finalScoreDisplay = document.getElementById('finalScore');
+
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        let gameState = 'start';
+        let score = 0;
+        let lives = 3;
+        let timeLeft = 60;
+        let combo = 0;
+        let lastComboTime = 0;
+        let comboTimeout = 1000;
+
+        let fruits = [];
+        let particles = [];
+        let slices = [];
+        let trailPoints = [];
+
+        const mouse = { x: 0, y: 0, isDown: false };
+        const lastMouse = { x: 0, y: 0 };
+
+        const fruitTypes = [
+            { name: '西瓜', color: '#FF6B6B', innerColor: '#FFE66D', emoji: '🍉', points: 10 },
+            { name: '苹果', color: '#FF8E53', innerColor: '#FFF5E1', emoji: '🍎', points: 10 },
+            { name: '香蕉', color: '#FFE66D', innerColor: '#FFF9C4', emoji: '🍌', points: 10 },
+            { name: '橙子', color: '#FFA726', innerColor: '#FFF3E0', emoji: '🍊', points: 10 },
+            { name: '葡萄', color: '#AB47BC', innerColor: '#F3E5F5', emoji: '🍇', points: 15 },
+            { name: '草莓', color: '#E91E63', innerColor: '#FCE4EC', emoji: '🍓', points: 12 },
+            { name: '柠檬', color: '#CDDC39', innerColor: '#F9FBE7', emoji: '🍋', points: 10 },
+            { name: '桃子', color: '#FFAB91', innerColor: '#FFF3E0', emoji: '🍑', points: 12 }
+        ];
+
+        const bombType = { name: '炸弹', color: '#333', emoji: '💣', points: -1 };
+
+        class Fruit {
+            constructor() {
+                const isBomb = Math.random() < 0.15;
+                this.type = isBomb ? bombType : fruitTypes[Math.floor(Math.random() * fruitTypes.length)];
+                this.radius = isBomb ? 30 : 40;
+                this.x = Math.random() * (canvas.width - 200) + 100;
+                this.y = canvas.height + 100;
+                this.vx = (Math.random() - 0.5) * 8;
+                this.vy = -15 - Math.random() * 5;
+                this.gravity = 0.4;
+                this.rotation = 0;
+                this.rotationSpeed = (Math.random() - 0.5) * 0.1;
+                this.isBomb = isBomb;
+                this.alive = true;
+                this.sliced = false;
+            }
+
+            update() {
+                this.vy += this.gravity;
+                this.x += this.vx;
+                this.y += this.vy;
+                this.rotation += this.rotationSpeed;
+
+                if (this.y > canvas.height + 100 && !this.isBomb && !this.sliced) {
+                    loseLife();
+                }
+            }
+
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.rotation);
+
+                if (this.isBomb) {
+                    ctx.font = `${this.radius * 2}px Arial`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(this.type.emoji, 0, 0);
+                } else {
+                    ctx.beginPath();
+                    ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                    ctx.fillStyle = this.type.color;
+                    ctx.fill();
+                    ctx.strokeStyle = 'rgba(0, 0, 0, 0.2)';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+
+                    ctx.font = `${this.radius * 1.5}px Arial`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(this.type.emoji, 0, 0);
+                }
+
+                ctx.restore();
+            }
+        }
+
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.vx = (Math.random() - 0.5) * 10;
+                this.vy = (Math.random() - 0.5) * 10 - 5;
+                this.gravity = 0.2;
+                this.radius = Math.random() * 4 + 2;
+                this.color = color;
+                this.alpha = 1;
+                this.decay = Math.random() * 0.02 + 0.01;
+            }
+
+            update() {
+                this.vy += this.gravity;
+                this.x += this.vx;
+                this.y += this.vy;
+                this.alpha -= this.decay;
+            }
+
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = this.alpha;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        class Slice {
+            constructor(x, y, radius, color, innerColor, isLeft, vx, vy, rotation) {
+                this.x = x;
+                this.y = y;
+                this.radius = radius;
+                this.color = color;
+                this.innerColor = innerColor;
+                this.isLeft = isLeft;
+                this.vx = vx + (isLeft ? -3 : 3);
+                this.vy = vy;
+                this.gravity = 0.4;
+                this.rotation = rotation;
+                this.rotationSpeed = (isLeft ? -0.1 : 0.1);
+                this.alpha = 1;
+            }
+
+            update() {
+                this.vy += this.gravity;
+                this.x += this.vx;
+                this.y += this.vy;
+                this.rotation += this.rotationSpeed;
+                this.alpha -= 0.008;
+            }
+
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = this.alpha;
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.rotation);
+
+                ctx.beginPath();
+                if (this.isLeft) {
+                    ctx.arc(0, 0, this.radius, Math.PI / 2, -Math.PI / 2);
+                } else {
+                    ctx.arc(0, 0, this.radius, -Math.PI / 2, Math.PI / 2);
+                }
+                ctx.closePath();
+                ctx.fillStyle = this.innerColor;
+                ctx.fill();
+                ctx.strokeStyle = this.color;
+                ctx.lineWidth = 3;
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(0, -this.radius);
+                ctx.lineTo(0, this.radius);
+                ctx.strokeStyle = this.color;
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                ctx.restore();
+            }
+        }
+
+        function createExplosion(x, y, color, count = 20) {
+            for (let i = 0; i < count; i++) {
+                particles.push(new Particle(x, y, color));
+            }
+        }
+
+        function createSlices(fruit) {
+            slices.push(new Slice(
+                fruit.x, fruit.y, fruit.radius,
+                fruit.type.color, fruit.type.innerColor,
+                true, fruit.vx, fruit.vy, fruit.rotation
+            ));
+            slices.push(new Slice(
+                fruit.x, fruit.y, fruit.radius,
+                fruit.type.color, fruit.type.innerColor,
+                false, fruit.vx, fruit.vy, fruit.rotation
+            ));
+        }
+
+        function checkSlicing() {
+            const dx = mouse.x - lastMouse.x;
+            const dy = mouse.y - lastMouse.y;
+            const speed = Math.sqrt(dx * dx + dy * dy);
+
+            if (speed < 5) return;
+
+            let slicedCount = 0;
+
+            for (let i = fruits.length - 1; i >= 0; i--) {
+                const fruit = fruits[i];
+                if (!fruit.alive || fruit.sliced) continue;
+
+                const dist = pointToLineDistance(
+                    fruit.x, fruit.y,
+                    lastMouse.x, lastMouse.y,
+                    mouse.x, mouse.y
+                );
+
+                if (dist < fruit.radius) {
+                    fruit.sliced = true;
+                    fruit.alive = false;
+
+                    if (fruit.isBomb) {
+                        createExplosion(fruit.x, fruit.y, '#FF6B6B', 40);
+                        loseLife();
+                        score = Math.max(0, score - 50);
+                        combo = 0;
+                        showCombo('💥 炸弹!', '#FF6B6B');
+                    } else {
+                        createExplosion(fruit.x, fruit.y, fruit.type.color);
+                        createSlices(fruit);
+                        slicedCount++;
+                        
+                        const now = Date.now();
+                        if (now - lastComboTime < comboTimeout) {
+                            combo++;
+                        } else {
+                            combo = 1;
+                        }
+                        lastComboTime = now;
+
+                        const multiplier = combo > 3 ? 3 : (combo > 1 ? 2 : 1);
+                        const points = fruit.type.points * multiplier;
+                        score += points;
+
+                        if (combo > 1) {
+                            showCombo(`${combo}x 连击! +${points}`, '#FFD700');
+                        }
+                    }
+                }
+            }
+
+            updateScore();
+        }
+
+        function pointToLineDistance(px, py, x1, y1, x2, y2) {
+            const A = px - x1;
+            const B = py - y1;
+            const C = x2 - x1;
+            const D = y2 - y1;
+
+            const dot = A * C + B * D;
+            const lenSq = C * C + D * D;
+            let param = -1;
+
+            if (lenSq !== 0) param = dot / lenSq;
+
+            let xx, yy;
+
+            if (param < 0) {
+                xx = x1;
+                yy = y1;
+            } else if (param > 1) {
+                xx = x2;
+                yy = y2;
+            } else {
+                xx = x1 + param * C;
+                yy = y1 + param * D;
+            }
+
+            const dx = px - xx;
+            const dy = py - yy;
+            return Math.sqrt(dx * dx + dy * dy);
+        }
+
+        function showCombo(text, color) {
+            comboDisplay.textContent = text;
+            comboDisplay.style.color = color;
+            comboDisplay.style.opacity = '1';
+            comboDisplay.style.transform = 'translate(-50%, -50%) scale(1.2)';
+            
+            setTimeout(() => {
+                comboDisplay.style.opacity = '0';
+                comboDisplay.style.transform = 'translate(-50%, -50%) scale(1)';
+            }, 800);
+        }
+
+        function loseLife() {
+            lives--;
+            updateLives();
+            if (lives <= 0) {
+                endGame();
+            }
+        }
+
+        function updateScore() {
+            scoreDisplay.textContent = score;
+        }
+
+        function updateLives() {
+            livesDisplay.textContent = '❤️'.repeat(lives) + '🖤'.repeat(Math.max(0, 3 - lives));
+        }
+
+        function updateTimer() {
+            timerDisplay.textContent = timeLeft;
+        }
+
+        function spawnFruit() {
+            fruits.push(new Fruit());
+        }
+
+        function clearGame() {
+            fruits = [];
+            particles = [];
+            slices = [];
+            trailPoints = [];
+        }
+
+        function startGame() {
+            gameState = 'playing';
+            score = 0;
+            lives = 3;
+            timeLeft = 60;
+            combo = 0;
+            clearGame();
+            updateScore();
+            updateLives();
+            updateTimer();
+            overlay.classList.add('hidden');
+            
+            gameTimer = setInterval(() => {
+                if (gameState === 'playing') {
+                    timeLeft--;
+                    updateTimer();
+                    if (timeLeft <= 0) {
+                        endGame();
+                    }
+                }
+            }, 1000);
+
+            spawnInterval = setInterval(() => {
+                if (gameState === 'playing') {
+                    const count = Math.floor(Math.random() * 3) + 1;
+                    for (let i = 0; i < count; i++) {
+                        setTimeout(() => spawnFruit(), i * 200);
+                    }
+                }
+            }, 1000);
+        }
+
+        function pauseGame() {
+            if (gameState === 'playing') {
+                gameState = 'paused';
+                overlay.classList.remove('hidden');
+                overlay.innerHTML = `
+                    <div id="pauseText">⏸️ 游戏暂停</div>
+                    <button id="resumeBtn" class="btn">继续游戏</button>
+                    <button id="restartBtn" class="btn">重新开始</button>
+                `;
+                document.getElementById('resumeBtn').addEventListener('click', resumeGame);
+                document.getElementById('restartBtn').addEventListener('click', () => {
+                    clearIntervals();
+                    startGame();
+                });
+            }
+        }
+
+        function resumeGame() {
+            gameState = 'playing';
+            overlay.classList.add('hidden');
+        }
+
+        function endGame() {
+            gameState = 'ended';
+            clearIntervals();
+            overlay.classList.remove('hidden');
+            overlay.innerHTML = `
+                <h1>🎮 游戏结束!</h1>
+                <div id="finalScore">最终得分: <span style="color: #4ECDC4; font-size: 48px;">${score}</span></div>
+                <button id="restartBtn" class="btn">再玩一次</button>
+            `;
+            document.getElementById('restartBtn').addEventListener('click', startGame);
+        }
+
+        function clearIntervals() {
+            if (gameTimer) clearInterval(gameTimer);
+            if (spawnInterval) clearInterval(spawnInterval);
+        }
+
+        function drawTrail() {
+            if (trailPoints.length < 2) return;
+
+            ctx.beginPath();
+            ctx.moveTo(trailPoints[0].x, trailPoints[0].y);
+
+            for (let i = 1; i < trailPoints.length; i++) {
+                const p = trailPoints[i];
+                ctx.lineTo(p.x, p.y);
+            }
+
+            const gradient = ctx.createLinearGradient(
+                trailPoints[0].x, trailPoints[0].y,
+                mouse.x, mouse.y
+            );
+            gradient.addColorStop(0, 'rgba(255, 255, 255, 0)');
+            gradient.addColorStop(1, 'rgba(255, 255, 255, 0.8)');
+
+            ctx.strokeStyle = gradient;
+            ctx.lineWidth = 4;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.stroke();
+        }
+
+        function updateTrail() {
+            if (mouse.isDown) {
+                trailPoints.push({ x: mouse.x, y: mouse.y, time: Date.now() });
+            } else {
+                trailPoints = [];
+            }
+
+            const now = Date.now();
+            trailPoints = trailPoints.filter(p => now - p.time < 100);
+        }
+
+        function drawCursor() {
+            ctx.beginPath();
+            ctx.arc(mouse.x, mouse.y, 8, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+
+        function gameLoop() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            gradient.addColorStop(0, '#1e3c72');
+            gradient.addColorStop(1, '#2a5298');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            if (gameState === 'playing') {
+                for (let i = fruits.length - 1; i >= 0; i--) {
+                    const fruit = fruits[i];
+                    fruit.update();
+                    
+                    if (fruit.y > canvas.height + 200) {
+                        fruits.splice(i, 1);
+                        continue;
+                    }
+                    
+                    if (fruit.alive) {
+                        fruit.draw();
+                    }
+                }
+
+                for (let i = slices.length - 1; i >= 0; i--) {
+                    const slice = slices[i];
+                    slice.update();
+                    slice.draw();
+                    
+                    if (slice.alpha <= 0) {
+                        slices.splice(i, 1);
+                    }
+                }
+
+                for (let i = particles.length - 1; i >= 0; i--) {
+                    const particle = particles[i];
+                    particle.update();
+                    particle.draw();
+                    
+                    if (particle.alpha <= 0) {
+                        particles.splice(i, 1);
+                    }
+                }
+
+                updateTrail();
+                drawTrail();
+                drawCursor();
+
+                if (mouse.isDown) {
+                    checkSlicing();
+                }
+
+                lastMouse.x = mouse.x;
+                lastMouse.y = mouse.y;
+            } else if (gameState === 'paused') {
+                for (const fruit of fruits) {
+                    if (fruit.alive) fruit.draw();
+                }
+                for (const slice of slices) {
+                    slice.draw();
+                }
+                for (const particle of particles) {
+                    particle.draw();
+                }
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            mouse.x = e.clientX - rect.left;
+            mouse.y = e.clientY - rect.top;
+        });
+
+        canvas.addEventListener('mousedown', () => {
+            mouse.isDown = true;
+            lastMouse.x = mouse.x;
+            lastMouse.y = mouse.y;
+        });
+
+        canvas.addEventListener('mouseup', () => {
+            mouse.isDown = false;
+        });
+
+        canvas.addEventListener('mouseleave', () => {
+            mouse.isDown = false;
+            if (gameState === 'playing') {
+                pauseGame();
+            }
+        });
+
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            const touch = e.touches[0];
+            mouse.x = touch.clientX - rect.left;
+            mouse.y = touch.clientY - rect.top;
+        });
+
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            mouse.isDown = true;
+            const rect = canvas.getBoundingClientRect();
+            const touch = e.touches[0];
+            mouse.x = touch.clientX - rect.left;
+            mouse.y = touch.clientY - rect.top;
+            lastMouse.x = mouse.x;
+            lastMouse.y = mouse.y;
+        });
+
+        canvas.addEventListener('touchend', () => {
+            mouse.isDown = false;
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' && gameState === 'playing') {
+                e.preventDefault();
+                pauseGame();
+            } else if (e.code === 'Space' && gameState === 'paused') {
+                e.preventDefault();
+                resumeGame();
+            }
+        });
+
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        });
+
+        startBtn.addEventListener('click', startGame);
+
+        gameLoop();
+    </script>
+</body>
+</html>
